@@ -218,6 +218,57 @@ export function ContentEditableEditor({
     handleInput();
   };
 
+  const handleBeforeInput = (e: Event) => {
+    const inputEvent = e as InputEvent;
+    
+    // Check if user is typing a bracket
+    if (inputEvent.data === '[') {
+      const selection = window.getSelection();
+      if (!selection || !selection.rangeCount) return;
+      
+      const range = selection.getRangeAt(0);
+      const container = range.startContainer;
+      
+      // Check if the previous character is also '['
+      if (container.nodeType === Node.TEXT_NODE) {
+        const textBefore = container.textContent?.substring(0, range.startOffset) || '';
+        
+        if (textBefore.endsWith('[')) {
+          // Prevent default input
+          e.preventDefault();
+          
+          // Insert '[[]]' and position cursor between them
+          const textNode = document.createTextNode(']]');
+          range.insertNode(textNode);
+          
+          // Move cursor back 2 positions (before ']]')
+          const newRange = document.createRange();
+          newRange.setStart(textNode, 0);
+          newRange.collapse(true);
+          
+          selection.removeAllRanges();
+          selection.addRange(newRange);
+          
+          // Trigger input event to update content
+          if (editorRef.current) {
+            const newContent = getTextContent(editorRef.current);
+            onChange(newContent);
+          }
+        }
+      }
+    }
+  };
+
+  useEffect(() => {
+    const editor = editorRef.current;
+    if (!editor) return;
+
+    editor.addEventListener('beforeinput', handleBeforeInput);
+    return () => {
+      editor.removeEventListener('beforeinput', handleBeforeInput);
+    };
+  }, [content]);
+
   return (
     <div
       ref={editorRef}
