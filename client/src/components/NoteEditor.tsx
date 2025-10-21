@@ -4,8 +4,7 @@ import type { Note } from '@/lib/types';
 import { useDebounce } from '@/hooks/useDebounce';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Textarea } from '@/components/ui/textarea';
-import { ContentPreview } from './ContentPreview';
+import { ContentEditableEditor } from './ContentEditableEditor';
 import { dateUtils } from '@/lib/dateUtils';
 
 interface NoteEditorProps {
@@ -140,23 +139,13 @@ export function NoteEditor({
         </div>
       </div>
 
-      <div className="flex-1 grid grid-cols-2 divide-x divide-border overflow-hidden">
-        <div className="overflow-y-auto p-6">
-          <Textarea
-            value={content}
-            onChange={(e) => setContent(e.target.value)}
-            className="w-full min-h-full font-mono text-base resize-none border-0 focus-visible:ring-0 bg-transparent"
-            placeholder="Start writing... Use [[Note Title]] to link to other notes"
-            data-testid="textarea-content"
-          />
-        </div>
-
-        <div className="overflow-y-auto p-6">
-          <ContentPreview
-            content={content}
-            onLinkClick={onNavigateToNote}
-          />
-        </div>
+      <div className="flex-1 overflow-y-auto p-6 max-w-4xl mx-auto w-full">
+        <ContentEditableEditor
+          content={content}
+          onChange={setContent}
+          onLinkClick={onNavigateToNote}
+          placeholder="Start writing... Use [[Note Title]] to link to other notes"
+        />
       </div>
     </div>
   );
