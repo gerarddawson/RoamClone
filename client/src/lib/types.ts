@@ -1,12 +1,5 @@
-export interface Note {
-  id: string;
-  title: string;
-  content: string;
-  created: number;
-  modified: number;
-  isDailyNote: boolean;
-  date?: string;
-}
+// Re-export types from shared schema for consistency
+export type { Note } from '@shared/schema';
 
 export interface Settings {
   lastOpenedNote: string | null;
@@ -15,12 +8,12 @@ export interface Settings {
 }
 
 export interface Backlink {
-  note: Note;
+  note: import('@shared/schema').Note;
   context: string;
 }
 
 export interface SearchResult {
-  note: Note;
+  note: import('@shared/schema').Note;
   snippet: string;
   matchType: 'title' | 'content';
 }

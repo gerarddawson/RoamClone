@@ -1,11 +1,12 @@
 import { useState, useEffect, useRef } from 'react';
-import type { Note } from '@/lib/types';
-import { storage } from '@/lib/storage';
-import { noteOperations } from '@/lib/noteOperations';
+import { useQuery, useMutation } from '@tanstack/react-query';
+import type { Note } from '@shared/schema';
+import { queryClient, apiRequest } from '@/lib/queryClient';
 import { linkParser } from '@/lib/linkParser';
 import { dateUtils } from '@/lib/dateUtils';
 import { useKeyboardShortcut } from '@/hooks/useKeyboardShortcut';
 import { useToast } from '@/hooks/use-toast';
+import { useAuth } from '@/hooks/useAuth';
 import { Navbar } from '@/components/Navbar';
 import { Sidebar } from '@/components/Sidebar';
 import { NoteEditor } from '@/components/NoteEditor';
@@ -13,71 +14,114 @@ import { BacklinksPanel } from '@/components/BacklinksPanel';
 import { SearchModal } from '@/components/SearchModal';
 import { GraphView } from '@/components/GraphView';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
+import { Button } from '@/components/ui/button';
 
 export default function Home() {
-  const [notes, setNotes] = useState<Note[]>([]);
+  const { user } = useAuth();
   const [currentNote, setCurrentNote] = useState<Note | null>(null);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [graphOpen, setGraphOpen] = useState(false);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [noteToDelete, setNoteToDelete] = useState<string | null>(null);
-  const fileInputRef = useRef<HTMLInputElement>(null);
   const { toast } = useToast();
 
+  // Fetch all notes
+  const { data: notes = [], isLoading } = useQuery<Note[]>({
+    queryKey: ['/api/notes'],
+    enabled: !!user,
+  });
+
+  // Create note mutation
+  const createMutation = useMutation({
+    mutationFn: async (noteData: { id: string; title: string; content: string; created: number; modified: number; isDailyNote: boolean; date?: string }) => {
+      const res = await apiRequest('POST', '/api/notes', noteData);
+      return await res.json() as Note;
+    },
+    onSuccess: (newNote: Note) => {
+      queryClient.invalidateQueries({ queryKey: ['/api/notes'] });
+      setCurrentNote(newNote);
+    },
+  });
+
+  // Update note mutation
+  const updateMutation = useMutation({
+    mutationFn: async ({ id, updates }: { id: string; updates: Partial<Note> }) => {
+      const res = await apiRequest('PATCH', `/api/notes/${id}`, updates);
+      return await res.json() as Note;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/notes'] });
+    },
+  });
+
+  // Delete note mutation
+  const deleteMutation = useMutation({
+    mutationFn: async (id: string) => {
+      const res = await apiRequest('DELETE', `/api/notes/${id}`);
+      return await res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/notes'] });
+    },
+  });
+
+  // Initialize - open today's note or last opened note
   useEffect(() => {
-    const loadedNotes = storage.loadNotes();
-    setNotes(loadedNotes);
+    if (!notes || notes.length === 0 || currentNote) return;
 
-    const settings = storage.loadSettings();
-    setSidebarCollapsed(settings.sidebarCollapsed);
-
-    if (loadedNotes.length === 0) {
-      openTodayNote();
-    } else if (settings.lastOpenedNote) {
-      const lastNote = noteOperations.getNoteById(settings.lastOpenedNote);
-      if (lastNote) {
-        setCurrentNote(lastNote);
-      } else {
-        openTodayNote();
-      }
+    const today = dateUtils.getTodayString();
+    const dailyNote = notes.find(n => n.isDailyNote && n.date === today);
+    
+    if (dailyNote) {
+      setCurrentNote(dailyNote);
+    } else if (notes.length > 0) {
+      setCurrentNote(notes[0]);
     } else {
-      openTodayNote();
+      // Create today's note
+      const newNote = {
+        id: `${Date.now()}-${Math.random().toString(36).substr(2, 9)}`,
+        title: today,
+        content: '',
+        created: Date.now(),
+        modified: Date.now(),
+        isDailyNote: true,
+        date: today,
+      };
+      createMutation.mutate(newNote);
     }
-  }, []);
-
-  useEffect(() => {
-    if (currentNote) {
-      const settings = storage.loadSettings();
-      storage.saveSettings({ ...settings, lastOpenedNote: currentNote.id });
-    }
-  }, [currentNote?.id]);
-
-  useEffect(() => {
-    const settings = storage.loadSettings();
-    storage.saveSettings({ ...settings, sidebarCollapsed });
-  }, [sidebarCollapsed]);
-
-  const refreshNotes = () => {
-    const updated = storage.loadNotes();
-    setNotes(updated);
-    if (currentNote) {
-      const updatedCurrent = updated.find(n => n.id === currentNote.id);
-      setCurrentNote(updatedCurrent || null);
-    }
-  };
+  }, [notes.length, currentNote]);
 
   const openTodayNote = () => {
     const today = dateUtils.getTodayString();
-    const dailyNote = noteOperations.getOrCreateDailyNote(today);
-    setCurrentNote(dailyNote);
-    refreshNotes();
+    const dailyNote = notes.find(n => n.isDailyNote && n.date === today);
+    
+    if (dailyNote) {
+      setCurrentNote(dailyNote);
+    } else {
+      const newNote = {
+        id: `${Date.now()}-${Math.random().toString(36).substr(2, 9)}`,
+        title: today,
+        content: '',
+        created: Date.now(),
+        modified: Date.now(),
+        isDailyNote: true,
+        date: today,
+      };
+      createMutation.mutate(newNote);
+    }
   };
 
   const handleNewNote = () => {
-    const newNote = noteOperations.createNote('Untitled', '');
-    setCurrentNote(newNote);
-    refreshNotes();
+    const newNote = {
+      id: `${Date.now()}-${Math.random().toString(36).substr(2, 9)}`,
+      title: 'Untitled',
+      content: '',
+      created: Date.now(),
+      modified: Date.now(),
+      isDailyNote: false,
+    };
+    createMutation.mutate(newNote);
   };
 
   const handleNoteClick = (note: Note) => {
@@ -85,8 +129,7 @@ export default function Home() {
   };
 
   const handleUpdateNote = (id: string, updates: Partial<Note>) => {
-    noteOperations.updateNote(id, updates);
-    refreshNotes();
+    updateMutation.mutate({ id, updates });
   };
 
   const handleDeleteNote = (id: string) => {
@@ -94,51 +137,68 @@ export default function Home() {
     setDeleteDialogOpen(true);
   };
 
-  const performDelete = (id: string) => {
-    noteOperations.deleteNote(id);
-    
-    if (currentNote?.id === id) {
-      const remaining = storage.loadNotes();
-      setCurrentNote(remaining[0] || null);
-    }
-    
-    refreshNotes();
-    toast({
-      title: 'Note deleted',
-      description: 'The note has been permanently deleted.',
-    });
-  };
-
   const handleConfirmDelete = () => {
     if (noteToDelete) {
-      performDelete(noteToDelete);
+      deleteMutation.mutate(noteToDelete);
+      
+      if (currentNote?.id === noteToDelete) {
+        const remaining = notes.filter(n => n.id !== noteToDelete);
+        setCurrentNote(remaining[0] || null);
+      }
+      
+      toast({
+        title: 'Note deleted',
+        description: 'The note has been permanently deleted.',
+      });
+      
       setNoteToDelete(null);
+      setDeleteDialogOpen(false);
     }
   };
 
   const handleNavigateToNote = (title: string) => {
-    let note = noteOperations.getNoteByTitle(title);
+    let note = notes.find(n => n.title === title);
     
     if (!note) {
-      note = noteOperations.createNote(title, '');
-      refreshNotes();
+      const newNote = {
+        id: `${Date.now()}-${Math.random().toString(36).substr(2, 9)}`,
+        title,
+        content: '',
+        created: Date.now(),
+        modified: Date.now(),
+        isDailyNote: false,
+      };
+      createMutation.mutate(newNote);
       toast({
         title: 'Note created',
         description: `Created new note: ${title}`,
       });
+    } else {
+      setCurrentNote(note);
     }
-    
-    setCurrentNote(note);
   };
 
   const handleNavigateToDailyNote = (dateString: string) => {
-    const dailyNote = noteOperations.getOrCreateDailyNote(dateString);
-    setCurrentNote(dailyNote);
-    refreshNotes();
+    const dailyNote = notes.find(n => n.isDailyNote && n.date === dateString);
+    
+    if (dailyNote) {
+      setCurrentNote(dailyNote);
+    } else {
+      const newNote = {
+        id: `${Date.now()}-${Math.random().toString(36).substr(2, 9)}`,
+        title: dateString,
+        content: '',
+        created: Date.now(),
+        modified: Date.now(),
+        isDailyNote: true,
+        date: dateString,
+      };
+      createMutation.mutate(newNote);
+    }
   };
 
   const handleExport = () => {
-    const json = storage.exportNotes();
+    const json = JSON.stringify(notes, null, 2);
     const blob = new Blob([json], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -154,41 +214,15 @@ export default function Home() {
   };
 
   const handleImport = () => {
-    fileInputRef.current?.click();
-  };
-
-  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-
-    const reader = new FileReader();
-    reader.onload = (event) => {
-      try {
-        const json = event.target?.result as string;
-        storage.importNotes(json);
-        refreshNotes();
-        
-        toast({
-          title: 'Import successful',
-          description: 'Your notes have been imported and merged.',
-        });
-      } catch (error) {
-        toast({
-          title: 'Import failed',
-          description: 'Invalid JSON file format.',
-          variant: 'destructive',
-        });
-      }
-    };
-    reader.readAsText(file);
-    
-    if (fileInputRef.current) {
-      fileInputRef.current.value = '';
-    }
+    toast({
+      title: 'Import not available',
+      description: 'Import functionality is not available when using database storage.',
+      variant: 'destructive',
+    });
   };
 
   const handleBacklinkClick = (noteId: string) => {
-    const note = noteOperations.getNoteById(noteId);
+    const note = notes.find(n => n.id === noteId);
     if (note) {
       setCurrentNote(note);
     }
@@ -204,6 +238,25 @@ export default function Home() {
   const backlinks = currentNote
     ? linkParser.findBacklinks(currentNote.title, notes)
     : [];
+
+  if (isLoading) {
+    return (
+      <div className="h-screen flex items-center justify-center">
+        <p>Loading your notes...</p>
+      </div>
+    );
+  }
+
+  if (!user) {
+    return (
+      <div className="h-screen flex items-center justify-center">
+        <div className="text-center space-y-4">
+          <p>Please log in to access your notes</p>
+          <Button onClick={() => window.location.href = '/api/login'}>Log In</Button>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="h-screen flex flex-col bg-background">
@@ -233,7 +286,7 @@ export default function Home() {
               notes={notes}
               currentNoteId={currentNote?.id || null}
               onNodeClick={(noteId) => {
-                const note = noteOperations.getNoteById(noteId);
+                const note = notes.find(n => n.id === noteId);
                 if (note) setCurrentNote(note);
               }}
             />
@@ -275,23 +328,14 @@ export default function Home() {
         onConfirm={handleConfirmDelete}
         title="Delete Note"
         description={
-          noteToDelete && noteOperations.getNoteById(noteToDelete)
-            ? linkParser.findBacklinks(noteOperations.getNoteById(noteToDelete)!.title, notes).length > 0
+          noteToDelete && notes.find(n => n.id === noteToDelete)
+            ? linkParser.findBacklinks(notes.find(n => n.id === noteToDelete)!.title, notes).length > 0
               ? "This note has backlinks from other notes. Are you sure you want to delete it?"
               : "Are you sure you want to delete this note? This action cannot be undone."
             : "Are you sure you want to delete this note?"
         }
         confirmText="Delete"
         cancelText="Cancel"
-      />
-
-      <input
-        ref={fileInputRef}
-        type="file"
-        accept=".json"
-        onChange={handleFileChange}
-        className="hidden"
-        data-testid="input-file-import"
       />
     </div>
   );
