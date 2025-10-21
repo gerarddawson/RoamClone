@@ -7,7 +7,8 @@ import {
   Moon, 
   Sun,
   FileText,
-  PlusCircle
+  PlusCircle,
+  LogOut
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useTheme } from './ThemeProvider';
@@ -19,6 +20,7 @@ interface NavbarProps {
   onExport: () => void;
   onImport: () => void;
   onNewNote: () => void;
+  onLogout: () => void;
   graphOpen: boolean;
 }
 
@@ -29,6 +31,7 @@ export function Navbar({
   onExport,
   onImport,
   onNewNote,
+  onLogout,
   graphOpen,
 }: NavbarProps) {
   const { theme, toggleTheme } = useTheme();
@@ -107,6 +110,17 @@ export function Navbar({
           data-testid="button-theme-toggle"
         >
           {theme === 'dark' ? <Sun className="w-5 h-5" /> : <Moon className="w-5 h-5" />}
+        </Button>
+
+        <div className="h-6 w-px bg-border mx-1" />
+
+        <Button
+          variant="ghost"
+          size="icon"
+          onClick={onLogout}
+          data-testid="button-logout"
+        >
+          <LogOut className="w-5 h-5" />
         </Button>
       </div>
     </header>

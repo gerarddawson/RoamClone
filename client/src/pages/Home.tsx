@@ -17,7 +17,7 @@ import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { Button } from '@/components/ui/button';
 
 export default function Home() {
-  const { user } = useAuth();
+  const { user, logout } = useAuth();
   const [currentNote, setCurrentNote] = useState<Note | null>(null);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
@@ -284,6 +284,7 @@ export default function Home() {
         onExport={handleExport}
         onImport={handleImport}
         onNewNote={handleNewNote}
+        onLogout={logout}
         graphOpen={graphOpen}
       />
 
