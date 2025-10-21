@@ -4,7 +4,7 @@ const LINK_REGEX = /\[\[([^\]]+)\]\]/g;
 
 export const linkParser = {
   extractLinks(content: string): string[] {
-    const matches = [...content.matchAll(LINK_REGEX)];
+    const matches = Array.from(content.matchAll(LINK_REGEX));
     return matches.map(match => match[1]);
   },
 
@@ -44,7 +44,7 @@ export const linkParser = {
     const parts: (string | { type: 'link'; title: string })[] = [];
     let lastIndex = 0;
     
-    const matches = [...content.matchAll(LINK_REGEX)];
+    const matches = Array.from(content.matchAll(LINK_REGEX));
     
     matches.forEach(match => {
       const [fullMatch, linkTitle] = match;
