@@ -2,7 +2,7 @@
 
 ## Overview
 
-A personal knowledge management application inspired by Roam Research, built with React and Express. The application provides bidirectional linking between notes, daily note functionality, graph visualization, and full-text search capabilities. All data is stored locally in the browser using localStorage, making it a completely client-side solution with no backend persistence required.
+A personal knowledge management application inspired by Roam Research, built with React and Express. The application provides bidirectional linking between notes, daily note functionality, graph visualization, and full-text search capabilities. User authentication is handled via Replit Auth (OIDC), and all notes are securely stored in a PostgreSQL database with session-backed authentication.
 
 ## User Preferences
 
@@ -21,8 +21,8 @@ Preferred communication style: Simple, everyday language.
 **State Management**
 - React hooks (useState, useEffect, useRef) for local component state
 - No global state management library - state lifted to main Home component
-- LocalStorage for data persistence with utility functions in `lib/storage.ts`
-- TanStack Query configured but not actively used (backend integration ready)
+- TanStack Query for server state management (notes fetched from database)
+- Custom `useAuth` hook for authentication state and user session management
 
 **UI Component System**
 - Shadcn/ui component library with Radix UI primitives
@@ -55,59 +55,63 @@ Preferred communication style: Simple, everyday language.
 - Express.js server with TypeScript
 - Vite middleware integration for development hot reload
 - Static file serving for production builds
-- Currently minimal backend - routes defined but unused (storage is client-side)
+- RESTful API for note CRUD operations with authentication middleware
+- Replit Auth (OIDC) integration for user authentication
 
 **Development vs Production**
 - Development: Vite dev server middleware with HMR
 - Production: Pre-built static assets served from `dist/public`
 - Environment-based configuration via NODE_ENV
 
-**Session Management Preparation**
-- connect-pg-simple package included for future PostgreSQL session store
-- Currently not used as there's no authentication system
+**Session Management**
+- Passport.js with OpenID Connect strategy for Replit Auth
+- PostgreSQL session store using connect-pg-simple
+- Secure httpOnly cookies for session management
+- Token refresh handling via memoized refresh grant
 
-**Data Layer Placeholder**
-- In-memory storage interface (`MemStorage` class) defined in `server/storage.ts`
-- User schema defined but not utilized
-- Ready for future migration from localStorage to database persistence
+**Data Layer**
+- PostgreSQL database via Neon serverless client
+- Drizzle ORM for type-safe database operations
+- Storage interface in `server/storage.ts` with CRUD operations
+- All note routes protected by `isAuthenticated` middleware
 
 ### Data Storage
 
-**Client-Side Persistence**
-- All data stored in browser localStorage
-- Two main storage keys:
-  - `roam_notes`: JSON array of all note objects
-  - `roam_settings`: User preferences (last opened note, sidebar state, theme)
+**PostgreSQL Database**
+- All data persisted in PostgreSQL database
+- Three main tables:
+  - `users`: User accounts (id, email, name, createdAt)
+  - `sessions`: Session data managed by connect-pg-simple
+  - `notes`: User notes with foreign key to users (id, userId, title, content, created, modified, isDailyNote, date)
 
 **Note Data Model**
 ```typescript
 {
   id: string,           // Unique identifier (timestamp + random)
+  userId: string,       // Foreign key to users table
   title: string,        // Note title
   content: string,      // Note body with wiki-links
   created: number,      // Creation timestamp
   modified: number,     // Last modification timestamp
   isDailyNote: boolean, // Flag for daily notes
-  date?: string         // YYYY-MM-DD for daily notes
+  date: string | null   // YYYY-MM-DD for daily notes
 }
 ```
 
-**Database Schema (Prepared but Unused)**
-- Drizzle ORM configured with PostgreSQL support
-- Schema defined in `shared/schema.ts` with users table
-- Migration system ready via drizzle-kit
-- Neon serverless PostgreSQL client included
-- Future-ready for server-side data persistence
+**Database Schema**
+- Shared schema in `shared/schema.ts` ensures type alignment between frontend and backend
+- Drizzle ORM provides type-safe queries and migrations
+- Schema changes deployed via `npm run db:push`
 
 ### Core Features Implementation
 
 **Bidirectional Linking**
 - Wiki-style links with `[[Note Title]]` syntax
-- Real-time link parsing and rendering in ContentPreview component
+- Real-time link parsing and rendering in ContentEditableEditor
 - Click-to-navigate functionality
 - Automatic backlink calculation: finds all notes linking to current note
 - Context snippets shown for each backlink (100 chars before/after link)
-- Create-on-demand: clicking non-existent link creates new note
+- **Auto-creation**: Typing `[[New Page]]` instantly creates that page in the sidebar (no click required)
 
 **Daily Notes**
 - Date-based notes with YYYY-MM-DD format as title

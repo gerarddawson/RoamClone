@@ -25,6 +25,7 @@ export default function Home() {
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [noteToDelete, setNoteToDelete] = useState<string | null>(null);
   const { toast } = useToast();
+  const autoCreatedNotesRef = useRef<Set<string>>(new Set());
 
   // Fetch all notes
   const { data: notes = [], isLoading } = useQuery<Note[]>({
@@ -92,6 +93,35 @@ export default function Home() {
     }
   }, [notes.length, currentNote]);
 
+  // Auto-create linked notes when typing [[Note Title]]
+  useEffect(() => {
+    if (!currentNote || !notes) return;
+
+    const linkedTitles = linkParser.extractLinks(currentNote.content);
+    const existingTitles = new Set(notes.map(n => n.title));
+
+    linkedTitles.forEach(title => {
+      // Skip if note already exists or was already auto-created
+      if (existingTitles.has(title) || autoCreatedNotesRef.current.has(title)) {
+        return;
+      }
+
+      // Mark as auto-created to prevent duplicates
+      autoCreatedNotesRef.current.add(title);
+
+      // Create the note silently
+      const newNote = {
+        id: `${Date.now()}-${Math.random().toString(36).substr(2, 9)}`,
+        title,
+        content: '',
+        created: Date.now(),
+        modified: Date.now(),
+        isDailyNote: false,
+      };
+      createMutation.mutate(newNote);
+    });
+  }, [currentNote?.content, notes]);
+
   const openTodayNote = () => {
     const today = dateUtils.getTodayString();
     const dailyNote = notes.find(n => n.isDailyNote && n.date === today);
@@ -157,25 +187,12 @@ export default function Home() {
   };
 
   const handleNavigateToNote = (title: string) => {
-    let note = notes.find(n => n.title === title);
+    const note = notes.find(n => n.title === title);
     
-    if (!note) {
-      const newNote = {
-        id: `${Date.now()}-${Math.random().toString(36).substr(2, 9)}`,
-        title,
-        content: '',
-        created: Date.now(),
-        modified: Date.now(),
-        isDailyNote: false,
-      };
-      createMutation.mutate(newNote);
-      toast({
-        title: 'Note created',
-        description: `Created new note: ${title}`,
-      });
-    } else {
+    if (note) {
       setCurrentNote(note);
     }
+    // If note doesn't exist, it's being auto-created by the useEffect above
   };
 
   const handleNavigateToDailyNote = (dateString: string) => {
