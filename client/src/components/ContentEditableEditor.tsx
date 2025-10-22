@@ -237,13 +237,13 @@ export function ContentEditableEditor({
           // Prevent default input
           e.preventDefault();
           
-          // Insert '[[]]' and position cursor between them
-          const textNode = document.createTextNode(']]');
+          // Insert '[]]' (the second [ and the closing ]])
+          const textNode = document.createTextNode('[]]');
           range.insertNode(textNode);
           
-          // Move cursor back 2 positions (before ']]')
+          // Move cursor to position 1 (after '[', before ']]')
           const newRange = document.createRange();
-          newRange.setStart(textNode, 0);
+          newRange.setStart(textNode, 1);
           newRange.collapse(true);
           
           selection.removeAllRanges();
