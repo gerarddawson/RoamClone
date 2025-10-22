@@ -218,11 +218,9 @@ export function ContentEditableEditor({
     handleInput();
   };
 
-  const handleBeforeInput = (e: Event) => {
-    const inputEvent = e as InputEvent;
-    
-    // Check if user is typing a bracket
-    if (inputEvent.data === '[') {
+  const handleKeyDown = (e: React.KeyboardEvent) => {
+    // Check if user is typing '['
+    if (e.key === '[') {
       const selection = window.getSelection();
       if (!selection || !selection.rangeCount) return;
       
@@ -234,14 +232,15 @@ export function ContentEditableEditor({
         const textBefore = container.textContent?.substring(0, range.startOffset) || '';
         
         if (textBefore.endsWith('[')) {
-          // Prevent default input
+          // Prevent default to stop the second '[' from being inserted
           e.preventDefault();
           
-          // Insert '[]]' (the second [ and the closing ]])
-          const textNode = document.createTextNode('[]]');
+          // Manually insert the second '[' and the closing ']]'
+          const newText = '[]]';
+          const textNode = document.createTextNode(newText);
           range.insertNode(textNode);
           
-          // Move cursor to position 1 (after '[', before ']]')
+          // Position cursor between '[[' and ']]' (at position 1 in the new text node)
           const newRange = document.createRange();
           newRange.setStart(textNode, 1);
           newRange.collapse(true);
@@ -249,25 +248,12 @@ export function ContentEditableEditor({
           selection.removeAllRanges();
           selection.addRange(newRange);
           
-          // Trigger input event to update content
-          if (editorRef.current) {
-            const newContent = getTextContent(editorRef.current);
-            onChange(newContent);
-          }
+          // Trigger the input handler manually
+          handleInput();
         }
       }
     }
   };
-
-  useEffect(() => {
-    const editor = editorRef.current;
-    if (!editor) return;
-
-    editor.addEventListener('beforeinput', handleBeforeInput);
-    return () => {
-      editor.removeEventListener('beforeinput', handleBeforeInput);
-    };
-  }, [content]);
 
   return (
     <div
@@ -275,6 +261,7 @@ export function ContentEditableEditor({
       contentEditable
       onInput={handleInput}
       onPaste={handlePaste}
+      onKeyDown={handleKeyDown}
       className="w-full min-h-full font-mono text-base outline-none whitespace-pre-wrap break-words"
       data-placeholder={placeholder}
       data-testid="editor-content"
